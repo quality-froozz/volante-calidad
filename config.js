@@ -30,10 +30,10 @@ window.VOLANTE = {
     incidencias: { codigo: 'R-2_NC',  rev: '01', fecha: '08/10/2024', titulo: 'Registro de no conformidades internas' },
     rayosx:      { codigo: 'R-?_RX',  rev: '00', fecha: '',           titulo: 'Registro de rechazos de rayos X' },
     limpiezas:   { codigo: '',        rev: '',   fecha: '',           titulo: 'Verificación de limpieza y liberación de línea' },
-    pqs:         { codigo: 'R-7_PRO', rev: '',   fecha: '',           titulo: 'Control de calidad PQS' },
+    pqs:         { codigo: 'R-7_PRO', rev: '',   fecha: '',           titulo: 'Control calidad envasado' },
     muestras:    { codigo: '',        rev: '',   fecha: '',           titulo: 'Muestroteca y degustaciones' },
     muestreos:   { codigo: '',        rev: '',   fecha: '',           titulo: 'Toma de muestras de superficies y producto' },
-    banado:      { codigo: '',        rev: '',   fecha: '',           titulo: 'Control de bañado (salida del túnel)' },
+    banado:      { codigo: '',        rev: '',   fecha: '',           titulo: 'Control calidad bañado (salida del túnel)' },
     liberacion:  { codigo: 'F-1_LIB', rev: '2',  fecha: '19/06/2026', titulo: 'PRODUCT RELEASE REPORT' }
   },
 

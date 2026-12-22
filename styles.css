@@ -173,3 +173,11 @@ table.small th,table.small td{padding:6px 5px;font-size:13px}
 .cnt button{min-height:48px;width:48px;padding:0;font-size:24px;line-height:1;border-radius:10px}
 .cnt b{min-width:32px;text-align:center;font:800 24px Fraunces,Georgia,serif;font-variant-numeric:tabular-nums}
 .bares{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0 6px;padding:12px;background:var(--soft);border-radius:12px}.bares .sp{flex:1}
+
+/* Continuar PQS en una línea */
+.seguir{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;text-align:left;margin-top:8px;background:#fff;font-weight:500;min-height:56px;padding:8px 14px}
+.seguir>span:last-child{font-size:22px;color:var(--acc)}
+
+.lotepqs{display:flex;gap:6px;align-items:stretch;margin-top:8px}.lotepqs .seguir{margin-top:0;flex:1}
+.seguir>span:last-child{font-size:15px;font-weight:700;white-space:nowrap}
+.lotepqs .cerrar{min-height:0;font-size:13px;padding:0 10px;color:var(--mut)}
