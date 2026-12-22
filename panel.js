@@ -4,8 +4,8 @@ const {C,esc,hoy,ahora,fecha,fechaHora,toast,K,regTxt,accionesTxt,cantTxt}=VC;
 const $=s=>document.querySelector(s),app=$('#app'),dlg=$('#dlg'),dc=$('#dlgc');
 const sb=VC.cliente();
 const hace=d=>{const x=new Date(Date.now()-d*864e5);return x.toISOString().slice(0,10)};
-const TB={ba:'banado',inc:'incidencias',rx:'rayosx',ld:'limpiezas',po:'preoperativos',pqs:'pqs',mt:'muestras_lote',tm:'muestreos'};
-const S={user:null,tab:'avisos',sub:'equipo',R:{},old:{},perfiles:[],coords:[],L:{},maestro:null,E:null,Emeta:null,lib:{},f:{desde:hace(60),hasta:hoy(),q:'',estado:'',turno:'',volante:''},inf:{tipo:'lib',lote:'',codigo:'',linea:'',turno:''},prog:null,err:'',nuevoMaestro:null};
+const TB={ba:'banado',inc:'incidencias',rx:'rayosx',ld:'limpiezas',po:'preoperativos',pqs:'pqs',mt:'muestras_lote',tm:'muestreos',ot:'tareas'};
+const S={user:null,tab:'avisos',sub:'equipo',R:{},old:{},perfiles:[],coords:[],L:{},maestro:null,E:null,Emeta:null,lib:{},f:{desde:hace(60),hasta:hoy(),q:'',estado:'',turno:'',volante:''},inf:{tipo:'lib',lote:'',codigo:'',linea:'',turno:''},prog:null,tarea:null,err:'',nuevoMaestro:null};
 const opts=(L,v,ph)=>(ph!=null?`<option value="">${esc(ph)}</option>`:'')+L.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
 const prod=r=>{const p=r.producto||{};return [r.codigo,p.descripcion].filter(Boolean).join(' · ')};
 const pend=r=>r.bloqueo&&!r.liberacion;
@@ -33,7 +33,7 @@ async function cargar(){
   if(err){app.innerHTML=`<h2>No se han podido cargar los datos</h2><p class="mut">${esc(err.error.message)}</p><p class="mut">¿Has ejecutado el archivo <b>supabase.sql</b> completo en Supabase?</p>`;return}
   keys.forEach((k,i)=>S.R[k]=res[i].data||[]);
   // Lo pendiente aunque sea anterior al filtro de fechas
-  const [ip,rp,lp,pp,mp,tp,bp,pe,co,ma,li,es,lb,lo,ul]=await Promise.all([
+  const [ip,rp,lp,pp,mp,tp,bp,pe,co,ma,li,es,lb,lo,ul,ot]=await Promise.all([
     sb.from('incidencias').select('*').eq('bloqueo',true).is('liberacion',null).lt('fecha',f.desde),
     sb.from('rayosx').select('*').eq('encontrado',true).is('revisado',null).lt('fecha',f.desde),
     sb.from('limpiezas').select('*').eq('liberada',false).is('revisado',null).lt('fecha',f.desde),
@@ -48,8 +48,9 @@ async function cargar(){
     sb.from('estandar').select('datos,pdf,cargado').eq('id',1).maybeSingle(),
     sb.from('liberaciones').select('*'),
     sb.from('pqs_lotes').select('*').eq('abierto',true).order('creado'),
-    sb.from('pqs').select('lote_id,creado').gte('creado',new Date(Date.now()-3*864e5).toISOString()).order('creado',{ascending:false})]);
-  S.old={inc:ip.data||[],rx:rp.data||[],ld:lp.data||[],po:(pp.data||[]).filter(r=>r.realizado===false||r.correcto===false),mt:mp.data||[],tm:tp.data||[],ba:bp.data||[]};
+    sb.from('pqs').select('lote_id,creado').gte('creado',new Date(Date.now()-3*864e5).toISOString()).order('creado',{ascending:false}),
+    sb.from('tareas').select('*').in('estado',['Pendiente','NO OK']).lt('fecha',f.desde)]);
+  S.old={inc:ip.data||[],rx:rp.data||[],ld:lp.data||[],po:(pp.data||[]).filter(r=>r.realizado===false||r.correcto===false),mt:mp.data||[],tm:tp.data||[],ba:bp.data||[],ot:ot.data||[]};
   S.perfiles=pe.data||[];S.coords=co.data||[];S.claveNueva=S.claveNueva||null;
   S.maestro=ma.data||null;if(ma.data)VC.setMaestro(ma.data.datos);
   S.L={};(li.data||[]).forEach(x=>S.L[x.clave]=x.valores||[]);
@@ -61,7 +62,7 @@ async function cargar(){
 }
 
 // ================= Pestañas =================
-const TABS=[['avisos','Avisos'],['pqs','Calidad envasado'],['ba','Calidad bañado'],['inc','Incidencias'],['rx','Rayos X'],['ld','Limpieza'],['po','Preoperativos'],['mt','Muestroteca'],['tm','Toma de muestras'],['informes','Informes'],['ajustes','Ajustes']];
+const TABS=[['avisos','Avisos'],['pqs','Calidad envasado'],['ba','Calidad bañado'],['inc','Incidencias'],['rx','Rayos X'],['ld','Limpieza'],['po','Preoperativos'],['mt','Muestroteca'],['tm','Toma de muestras'],['ot','Otras tareas'],['informes','Informes'],['ajustes','Ajustes']];
 function render(){
   $('#out').hidden=!S.user;
   if(!S.user){app.innerHTML=`<h2>Entrar</h2><p class="mut">Solo para la responsable de Calidad.</p><form id="fl"><label for="em">Email</label><input type="email" id="em" autocomplete="username" value="${esc(C.responsable)}"><label for="pw">Contraseña</label><input type="password" id="pw" autocomplete="current-password">${S.err?`<p class="err">${esc(S.err)}</p>`:''}<div class="row"><button class="pri">Entrar</button></div></form>`;
@@ -94,6 +95,7 @@ function avisosL(){
   all('ba').forEach(r=>{if(r.resultado&&r.resultado!=='Verde'&&!r.revisado)add('ba',r,`Calidad bañado ${r.resultado.toLowerCase()} · ${corto(r.linea)} · ${r.ambar+r.rojo} de ${r.piezas} piezas con defecto`,r.resultado==='Rojo')});
   all('mt').forEach(r=>{if(r.cerrado&&!r.revisado&&mtIncompleto(r))add('mt',r,'Muestroteca / degustación incompleta · lote '+r.lote)});
   all('tm').forEach(r=>{if(r.estado==='Con incidencias'&&!r.revisado)add('tm',r,'Toma de muestras con tomas NO OK',true);else if(r.estado==='Pendiente'&&r.fecha<hoy())add('tm',r,'Toma de muestras sin hacer (programada para el '+fecha(r.fecha)+')')});
+  all('ot').forEach(r=>{if(r.estado==='NO OK'&&!r.revisado)add('ot',r,'Otra tarea NO OK · '+r.titulo,true);else if(r.estado==='Pendiente'&&r.fecha<hoy())add('ot',r,'Tarea sin hacer · '+r.titulo+' ('+(r.asignado_nombre||'')+', '+fecha(r.fecha)+')')});
   // Lotes en curso sin control de envasado en más de 2 h
   (S.lotes||[]).forEach(l=>{const t=Date.now()-new Date(l.ultimo).getTime();if(t>C.pqsCadaHoras*3600e3+15*60e3)L.push({txt:`Lote ${l.lote} · ${corto(l.linea)}: sin control de envasado desde ${fechaHora(l.ultimo)}`,info:true})});
   return L.sort((a,b)=>String((b.r||{}).creado||'z').localeCompare(String((a.r||{}).creado||'z')));
@@ -113,7 +115,8 @@ const F={
   pqs:()=>S.R.pqs.filter(r=>pasa(r)&&(!S.f.estado||(S.f.estado==='rojo'?r.resumen&&(r.resumen.prod[1]||r.resumen.pack[1]):lineaEN(r.linea)===S.f.estado))),
   mt:()=>S.R.mt.filter(r=>pasa(r)&&(!S.f.estado||(S.f.estado==='abierto'?!r.cerrado:S.f.estado==='inc'?r.cerrado&&mtIncompleto(r):r.cerrado))),
   ba:()=>S.R.ba.filter(r=>pasa(r)&&(!S.f.estado||r.resultado===S.f.estado||corto(r.linea)===S.f.estado)),
-  tm:()=>S.R.tm.filter(r=>pasa(r)&&(!S.f.estado||r.estado===S.f.estado))
+  tm:()=>S.R.tm.filter(r=>pasa(r)&&(!S.f.estado||r.estado===S.f.estado)),
+  ot:()=>S.R.ot.filter(r=>pasa(r)&&(!S.f.estado||r.estado===S.f.estado))
 };
 const VT={avisos:vAvisos,
  inc:()=>{const L=F.inc();return filtros(estadoSel([['Abierta','Abiertas'],['Cerrada','Cerradas'],['bloq','Bloqueo pendiente']]))+barra(L,`<button data-act="xls" data-x="r2" ${L.length?'':'disabled'}>Excel formato R-2_NC</button><button data-act="xls" data-x="inc" ${L.length?'':'disabled'}>Excel completo</button>`)+
@@ -139,7 +142,35 @@ const VT={avisos:vAvisos,
    (Object.keys(G).length?`<div class="tscroll"><table style="margin-bottom:16px"><thead><tr><th>Línea</th><th class="num">Controles</th><th class="num">Piezas</th><th class="num">% ámbar</th><th class="num">% rojo</th><th class="num">% defectuosas</th><th class="num">Controles en rojo</th><th style="width:28%"></th></tr></thead><tbody>${Object.entries(G).sort((a,b)=>a[0].localeCompare(b[0],'es',{numeric:true})).map(([k,g])=>`<tr><td>${esc(k)}</td><td class="num">${g.c}</td><td class="num">${g.p}</td><td class="num">${pct(g.a,g.p)}%</td><td class="num">${pct(g.r,g.p)}%</td><td class="num">${pct(g.a+g.r,g.p)}%</td><td class="num">${g.R}</td><td><span class="bar"><i class="cr" style="width:${pct(g.r,g.p)}%"></i><i class="ca" style="width:${pct(g.a,g.p)}%"></i></span></td></tr>`).join('')}</tbody></table></div>`:'')+
    barra(L,`<button data-act="xls" data-x="ba" ${L.length?'':'disabled'}>Excel</button>`)+
    tabla('ba',L,[['Nº',r=>esc(r.numero),'num'],['Fecha',fh],['Volante · turno',volT],['Línea',r=>esc(corto(r.linea))],['Semielaborado',r=>esc(prod(r))],['OF / lote',r=>esc(r.orden||'')],['Piezas V/A/R',r=>`<span class="pill cg">${r.verde}</span> <span class="pill ca">${r.ambar}</span> <span class="pill cr">${r.rojo}</span>`],['Resultado',res],['',revPill]])},
+ ot:()=>{const L=F.ot();return `<div class="blk"><div class="row" style="margin:0"><h3>Nueva tarea para un volante</h3><span class="sp"></span>${S.tarea?'':'<button class="pri" data-act="taNueva">+ Nueva tarea</button>'}</div>${S.tarea?vTarea():''}</div>`+
+   filtros(estadoSel([['Pendiente','Pendientes'],['OK','OK'],['NO OK','NO OK']]),true)+barra(L,`<button data-act="xls" data-x="ot" ${L.length?'':'disabled'}>Excel</button>`)+
+   tabla('ot',L,[['Nº',r=>esc(r.numero),'num'],['Fecha',r=>esc(fecha(r.fecha))+(r.turno_previsto?`<br><span class="mut small">${esc(r.turno_previsto)}</span>`:'')],['Tarea',r=>esc(r.titulo)+((r.adjuntos||[]).length?` <span class="mut small">· ${r.adjuntos.length} adjunto${r.adjuntos.length>1?'s':''}</span>`:'')],['Asignada a',r=>esc(r.asignado_nombre||'')],['Resultado',r=>`<span class="pill ${r.estado==='OK'?'ok':r.estado==='Pendiente'?'warn':'no'}">${esc(r.estado)}</span>`],['Hecha por',r=>r.completado_en?esc(r.volante||'')+`<br><span class="mut small">${esc(fechaHora(r.completado_en))}</span>`:''],['',revPill]],'No hay tareas en estas fechas.')},
  informes:vInformes,ajustes:vAjustes};
+
+// ---------- Otras tareas ----------
+const nomUsuario=u=>String(u||'').split('.').map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join('.');
+function vTarea(){const p=S.tarea,U=S.perfiles.filter(x=>x.activo!==false);
+  return `<label for="tat">Tarea</label><input type="text" id="tat" data-tg="titulo" maxlength="200" value="${esc(p.titulo)}" placeholder="Ej.: Revisar la calibración de los termómetros">
+   <div class="grid2"><div><label for="taa">Para</label><select id="taa" data-tg="asignado"><option value="">Elige…</option>${U.map(u=>`<option value="${u.id}"${u.id===p.asignado?' selected':''}>${esc(nomUsuario(u.usuario))}${u.nombre?' · '+esc(u.nombre):''}</option>`).join('')}</select></div>
+   <div class="grid2" style="gap:0 12px"><div><label for="taf">Fecha</label><input type="date" id="taf" data-tg="fecha" value="${esc(p.fecha)}"></div><div><label for="tatu">Turno <span class="opt-t">(opcional)</span></label><select id="tatu" data-tg="turno">${opts(C.turnos,p.turno,'Cualquiera')}</select></div></div></div>
+   <label for="tai">Instrucciones</label><textarea id="tai" data-tg="instrucciones" placeholder="Qué tiene que hacer y cómo">${esc(p.instrucciones)}</textarea>
+   <label>Adjuntos para que lo vea <span class="opt-t">(opcional · fotos de ejemplo o PDF)</span></label>
+   ${p.adj.length?`<div class="list-ed">${p.adj.map((a,i)=>`<div><span>${a.tipo==='pdf'?'📄':'🖼'} ${esc(a.nombre)}</span><button data-act="taQuitarAdj" data-i="${i}">Quitar</button></div>`).join('')}</div>`:''}
+   <label class="addfoto" style="display:inline-flex;align-items:center;padding:12px 18px;min-height:0">+ Añadir foto o PDF<input type="file" id="taadj" accept="image/*,application/pdf" multiple style="display:none"></label>
+   <label class="seg col" style="display:block;margin-top:12px"><span style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="tapf" data-tg="pide_foto"${p.pide_foto?' checked':''} style="width:22px;height:22px;position:static;opacity:1;pointer-events:auto">Foto obligatoria al terminarla</span></label>
+   <p class="mut small">El volante la marcará como OK o NO OK. Si es NO OK tendrá que explicar qué ha pasado.</p>
+   ${S.err?`<p class="err">${esc(S.err)}</p>`:''}
+   <div class="row"><button data-act="taCancelar">Cancelar</button><span class="sp"></span><button class="pri" data-act="taGuardar">Guardar y enviar</button></div>`}
+async function guardarTarea(b){const p=S.tarea,f=[];if(p.titulo.trim().length<2)f.push('la tarea');if(!p.asignado)f.push('a quién va');if(!p.fecha)f.push('la fecha');if(!p.instrucciones.trim()&&!p.adj.length)f.push('las instrucciones o un adjunto');
+  if(f.length){S.err='Falta: '+f.join(', ')+'.';return render()}
+  b.disabled=true;b.textContent='Guardando…';const id=crypto.randomUUID(),adjuntos=[];
+  for(const [i,a] of p.adj.entries()){const ext=a.tipo==='pdf'?'pdf':'jpg',path=`tareas/${id}/${i+1}.${ext}`;
+    const {error}=await sb.storage.from('estandar').upload(path,a.blob,{contentType:a.tipo==='pdf'?'application/pdf':'image/jpeg',upsert:true});
+    if(error){b.disabled=false;b.textContent='Guardar y enviar';return toast('No se ha podido subir «'+a.nombre+'»: '+error.message)}adjuntos.push({path,nombre:a.nombre,tipo:a.tipo})}
+  const u=S.perfiles.find(x=>x.id===p.asignado)||{};
+  const {error}=await sb.from('tareas').insert({id,titulo:p.titulo.trim(),instrucciones:p.instrucciones.trim()||null,fecha:p.fecha,turno_previsto:p.turno||null,asignado:p.asignado,asignado_nombre:nomUsuario(u.usuario)+(u.nombre?' · '+u.nombre:''),pide_foto:!!p.pide_foto,adjuntos});
+  if(error){if(adjuntos.length)await sb.storage.from('estandar').remove(adjuntos.map(a=>a.path));b.disabled=false;b.textContent='Guardar y enviar';return toast('No se ha podido guardar: '+error.message)}
+  S.tarea=null;S.err='';toast('Tarea enviada');return cargar()}
 
 // ---------- Lotes de envasado en curso ----------
 function vLotes(){const L=S.lotes||[];
@@ -166,8 +197,8 @@ function vProg(){const p=S.prog;
 const LISTAS=[['lineas_banado','Líneas de bañado'],['banadoras','Bañadoras'],['tanques','Tanques / fundidoras'],['tuneles','Túneles'],['lineas_envasado','Líneas de envasado'],['motivos_limpieza','Motivos de limpieza'],['clases_muestra','Tipos de muestra']];
 function vAjustes(){const sub=[['equipo','Volantes y coordinadores'],['listas','Listas de máquinas'],['maestro','Maestro de artículos'],['estandar','Estándar PQS']];
   return `<div class="tabs">${sub.map(([k,t])=>`<button data-sub="${k}" aria-pressed="${S.sub===k}">${esc(t)}</button>`).join('')}</div>`+({equipo:vEquipo,listas:vListas,maestro:vMaestro,estandar:vEstandar})[S.sub]()}
-const SECC=[['ba','Calidad bañado'],['pqs','Calidad envasado'],['po','Preoperativos'],['ld','Limpieza'],['mt','Muestroteca'],['tm','Toma de muestras'],['inc','Incidencias'],['rx','Rayos X']];
-function actividad(){const V={};SECC.forEach(([k])=>(S.R[k]||[]).forEach(r=>{if(!r.volante)return;const v=V[r.volante]=V[r.volante]||{t:0,ult:''};if(k==='tm'&&!r.completado_en)return;v[k]=(v[k]||0)+1;v.t++;const c=r.completado_en||r.creado;if(c>v.ult)v.ult=c}));
+const SECC=[['ba','Calidad bañado'],['pqs','Calidad envasado'],['po','Preoperativos'],['ld','Limpieza'],['mt','Muestroteca'],['tm','Toma de muestras'],['ot','Otras tareas'],['inc','Incidencias'],['rx','Rayos X']];
+function actividad(){const V={};SECC.forEach(([k])=>(S.R[k]||[]).forEach(r=>{if(!r.volante)return;const v=V[r.volante]=V[r.volante]||{t:0,ult:''};if((k==='tm'||k==='ot')&&!r.completado_en)return;v[k]=(v[k]||0)+1;v.t++;const c=r.completado_en||r.creado;if(c>v.ult)v.ult=c}));
   const L=Object.entries(V).sort((a,b)=>b[1].t-a[1].t);
   return `<h3 style="font-size:21px">Actividad de cada volante</h3><p class="mut small">Registros de cada volante entre el ${esc(fecha(S.f.desde))} y el ${esc(fecha(S.f.hasta))}. Pulsa un nombre para ver solo sus registros (filtro «Volante» en cada pestaña).</p>
   ${L.length?`<div class="tscroll"><table><thead><tr><th>Volante</th>${SECC.map(([,t])=>`<th class="num">${esc(t)}</th>`).join('')}<th class="num">Total</th><th>Último registro</th></tr></thead><tbody>${L.map(([n,v])=>`<tr><td><button class="link" data-act="verVol" data-v="${esc(n)}">${esc(n)}</button></td>${SECC.map(([k])=>`<td class="num">${v[k]||''}</td>`).join('')}<td class="num"><b>${v.t}</b></td><td>${esc(fechaHora(v.ult))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">Todavía no hay registros en estas fechas.</p>'}`}
@@ -299,7 +330,7 @@ function vPer(){const I=S.inf,X=perCalc();const prods=[...new Set(S.R.pqs.map(r=
 
 // ================= Detalle =================
 const fotosG=urls=>urls.length?urls.map((u,i)=>`<figure><a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto ${i+1}"></a></figure>`).join(''):'<p class="mut small">Sin fotos.</p>';
-const TIT={ba:'Control calidad bañado',inc:'Incidencia / producto no conforme',rx:'Rechazo de rayos X',ld:'Verificación de limpieza',po:'Verificación de preoperativo',pqs:'Control calidad envasado',mt:'Muestroteca y degustaciones',tm:'Toma de muestras'};
+const TIT={ba:'Control calidad bañado',inc:'Incidencia / producto no conforme',rx:'Rechazo de rayos X',ld:'Verificación de limpieza',po:'Verificación de preoperativo',pqs:'Control calidad envasado',mt:'Muestroteca y degustaciones',tm:'Toma de muestras',ot:'Otra tarea'};
 function campos(t,r){const p=r.producto||{},pt=[r.codigo,p.descripcion,p.cliente].filter(Boolean).join(' · ')+(p.estado&&K(p.estado)!=='ACTIVO'?` (${p.estado})`:'');
   const base=[['Fecha y hora',fecha(r.fecha)+' '+(r.hora||'')],['Volante',r.volante],['Turno',r.turno],['Coordinador',r.coordinador]];
   return ({
@@ -310,13 +341,16 @@ function campos(t,r){const p=r.producto||{},pt=[r.codigo,p.descripcion,p.cliente
    pqs:[...base,['Momento',r.momento],['Línea',[r.linea,r.molde].filter(Boolean).join(' · ')],['Producto',pt],['Lote',r.lote],['Envase',`${r.envase||''} ${r.gramos||''} g · ${r.n_botes||''} botes`],['Comentarios',r.comentarios]],
    mt:[['Fecha',fecha(r.fecha)],['Producto',pt],['Lote',r.lote],...C.degustaciones.map(m=>{const x=(r.degustacion||{})[K(m)];return ['Degustación '+m.toLowerCase(),x?(x.ok?'Cogida '+(x.hora||'')+' · '+(x.quien||''):'No cogida · '+(x.quien||'')):'Sin registrar']}),['Muestroteca',`${r.muestroteca??'—'} de ${C.muestrotecaUds} guardadas`],['Comentarios',r.comentarios],['Estado',r.cerrado?'Terminado '+fechaHora(r.cerrado_en)+' · '+(r.cerrado_por||''):'En curso'],['Empezado por',r.volante+' · '+(r.turno||'')]],
    ba:[...base,['Línea',r.linea],['Semielaborado',pt],['OF / lote',r.orden],...((S.E&&S.E.banado)||[]).map(x=>{const d=(r.defectos||{})[x.k]||{};return [x.es,`${d.a||0} ámbar · ${d.r||0} rojo`]}),['Total',`${r.verde} verde · ${r.ambar} ámbar · ${r.rojo} rojo de ${r.piezas} piezas (${pct(r.ambar+r.rojo,r.piezas)}% defectuosas)`],['Resultado',r.resultado],['Comentarios',r.comentarios]],
-   tm:[['Fecha prevista',fecha(r.fecha)+(r.turno_previsto?' · turno '+r.turno_previsto:'')],['Instrucciones',r.instrucciones],['Estado',r.estado],['Hecho por',r.completado_en?(r.volante||'')+' · '+fechaHora(r.completado_en)+' · '+(r.turno||'')+' · '+(r.coordinador||''):''],['En el congelador',r.completado_en?(r.congelador?'Sí':'No'):'']]
+   tm:[['Fecha prevista',fecha(r.fecha)+(r.turno_previsto?' · turno '+r.turno_previsto:'')],['Instrucciones',r.instrucciones],['Estado',r.estado],['Hecho por',r.completado_en?(r.volante||'')+' · '+fechaHora(r.completado_en)+' · '+(r.turno||'')+' · '+(r.coordinador||''):''],['En el congelador',r.completado_en?(r.congelador?'Sí':'No'):'']],
+   ot:[['Tarea',r.titulo],['Para',r.asignado_nombre],['Fecha prevista',fecha(r.fecha)+(r.turno_previsto?' · turno '+r.turno_previsto:'')],['Instrucciones',r.instrucciones],['Foto obligatoria',r.pide_foto?'Sí':'No'],['Resultado',r.estado],['Qué ha pasado / comentario',r.respuesta],['Hecha por',r.completado_en?(r.volante||'')+' · '+fechaHora(r.completado_en)+' · '+(r.turno||'')+' · '+(r.coordinador||''):'']]
   })[t]}
 function find(t,id){return all(t).find(x=>x.id===id)}
 async function abrir(t,id){const r=find(t,id);if(!r)return;
   dc.dataset.t=t;dc.dataset.id=id;dc.innerHTML=detalle(t,r);dlg.showModal();
   if((r.fotos||[]).length){const {data}=await sb.storage.from('fotos').createSignedUrls(r.fotos,3600);
     if(dlg.open&&dc.dataset.id===id){r._urls=(data||[]).map(x=>x.signedUrl).filter(Boolean);const g=$('#dfotos');if(g)g.innerHTML=fotosG(r._urls)}}
+  if(t==='ot'&&(r.adjuntos||[]).length){const {data}=await sb.storage.from('estandar').createSignedUrls(r.adjuntos.map(a=>a.path),3600);const g=$('#dadj');
+    if(g&&dc.dataset.id===id)g.innerHTML=r.adjuntos.map((a,i)=>{const u=((data||[])[i]||{}).signedUrl;return u?`<a href="${esc(u)}" target="_blank" rel="noopener">${a.tipo==='pdf'?'📄':'🖼'} ${esc(a.nombre)}</a>`:esc(a.nombre)}).join('<br>')}
   if(t==='inc'&&!r.revisado&&!pend(r)&&r.estado!=='Cerrada'){const now=new Date().toISOString();const {error}=await sb.from('incidencias').update({revisado:now}).eq('id',id);if(!error)r.revisado=now}
 }
 function botesHTML(r){const A=(S.E?S.E.atributos:[]).filter(a=>(r.botes||[]).some(b=>(b.v||{})[a.k]!=null));
@@ -336,9 +370,9 @@ function detalle(t,r){
    :`<div class="blk"><h3>Revisión de Calidad</h3>${rev}<div class="row"><button class="pri" data-act="saveRev">${r.revisado?'Guardar':'Guardar y marcar como revisado'}</button>${r.revisado?`<span class="mut small">Revisado el ${esc(fechaHora(r.revisado))}</span>`:''}</div></div>`;
   return `<header><div><p class="kick">${esc(TIT[t])}</p><h2>${esc(r.numero)}</h2></div><button data-act="close" aria-label="Cerrar">✕</button></header>
    <dl class="det">${D.filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}${r.registro?`<dt>Registro</dt><dd>${esc(r.registro)}</dd>`:''}<dt>Guardado</dt><dd>${esc(fechaHora(r.creado))}</dd></dl>
-   ${t==='pqs'?botesHTML(r):''}${t==='tm'?tmItemsHTML(r):''}
-   ${['inc','rx','ld','po','pqs','ba'].includes(t)?`<h3 style="font-size:18px;margin-top:14px">Fotos</h3><div class="fotos big" id="dfotos">${(r.fotos||[]).length?'<p class="mut small">Cargando fotos…</p>':'<p class="mut small">Sin fotos.</p>'}</div>`:''}
-   ${dec}<div class="row">${['inc','rx'].includes(t)?'<button data-act="print">Imprimir</button>':''}<span class="sp"></span><button data-act="delReg">${t==='tm'&&r.estado==='Pendiente'?'Anular toma':'Borrar registro'}</button></div>`;
+   ${t==='pqs'?botesHTML(r):''}${t==='tm'?tmItemsHTML(r):''}${t==='ot'&&(r.adjuntos||[]).length?`<h3 style="font-size:18px;margin-top:14px">Adjuntos</h3><p id="dadj" class="small">Cargando…</p>`:''}
+   ${['inc','rx','ld','po','pqs','ba','ot'].includes(t)?`<h3 style="font-size:18px;margin-top:14px">Fotos</h3><div class="fotos big" id="dfotos">${(r.fotos||[]).length?'<p class="mut small">Cargando fotos…</p>':'<p class="mut small">Sin fotos.</p>'}</div>`:''}
+   ${dec}<div class="row">${['inc','rx'].includes(t)?'<button data-act="print">Imprimir</button>':''}<span class="sp"></span><button data-act="delReg">${t==='tm'&&r.estado==='Pendiente'?'Anular toma':t==='ot'&&r.estado==='Pendiente'?'Anular tarea':'Borrar registro'}</button></div>`;
 }
 function cur(){const t=dc.dataset.t;return {t,r:find(t,dc.dataset.id)}}
 
@@ -379,6 +413,7 @@ function xls(x){const nombre=n=>`${n} ${S.f.desde} a ${S.f.hasta}.xlsx`,rev=L=>L
   if(x==='tm'){const rows=[['Nº','Fecha prevista','Turno previsto','Tipo','Superficie / muestra','Hisopos / cantidad','Modo','Resultado','Hora','Lote','Descripción','Comprobaciones','Comentario','Volante','Congelador','Resultado laboratorio','Estado']];
     rev(F.tm()).forEach(m=>(m.items||[]).forEach(i=>{const x=i.resultado||{};rows.push([m.numero,dt(m.fecha),m.turno_previsto||'',i.tipo==='superficie'?'Superficie':'Muestra',i.tipo==='superficie'?i.superficie:[i.clase,i.codigo,(i.producto&&i.producto.descripcion)||i.descripcion].filter(Boolean).join(' · '),i.tipo==='superficie'?(i.hisopos||2)+' hisopos':(i.cantidad||''),i.tipo==='superficie'?(i.modo==='operativo'?'Operativo':'Verificación de limpieza'):'',i.resultado?(x.ok?'OK':'NO OK'):'',x.hora||'',x.lote||'',x.descripcion||'',(x.checks||[]).join(', '),x.comentario||'',x.volante||'',m.completado_en?(m.congelador?'Sí':'No'):'',i.lab||'',m.estado])}));
     return VC.descargarExcel(nombre('Toma de muestras'),[{name:'Toma de muestras',rows,widths:[12,11,9,10,40,12,18,9,7,12,30,30,30,16,9,26,14]}])}
+  if(x==='ot')return VC.descargarExcel(nombre('Otras tareas'),[{name:'Otras tareas',rows:[['Nº','Fecha prevista','Turno previsto','Tarea','Instrucciones','Para','Adjuntos','Foto obligatoria','Resultado','Qué ha pasado / comentario','Hecha por','Fecha y hora','Turno','Coordinador','Nº fotos','Comentario Calidad'],...rev(F.ot()).map(r=>[r.numero,dt(r.fecha),r.turno_previsto||'',r.titulo,r.instrucciones||'',r.asignado_nombre||'',(r.adjuntos||[]).map(a=>a.nombre).join(', '),r.pide_foto?'Sí':'No',r.estado,r.respuesta||'',r.volante||'',r.completado_en?fechaHora(r.completado_en):'',r.turno||'',r.coordinador||'',(r.fotos||[]).length,r.comentario||''])],widths:[12,11,9,36,50,24,24,8,10,40,18,16,9,16,7,30]}]);
   if(x==='per'){const X=perCalc(),G=g=>[['','Controles','Botes','Producto rojo %','Producto ámbar %','Envase rojo %','Envase ámbar %'],...g.map(r=>[r.k,r.c,r.n,r.pr,r.pa,r.kr,r.ka])];
     return VC.descargarExcel(nombre('Resultados PQS'),[{name:'Características',rows:[['Característica','Characteristic','Verde %','Ámbar %','Rojo %'],...X.peores.map(x=>[x.a.es,x.a.en,P(x.o,3),P(x.o,2),P(x.o,1)])],widths:[34,34,10,10,10]},{name:'Por línea',rows:G(X.lin),widths:[20,10,10,14,14,14,14]},{name:'Por turno',rows:G(X.tur),widths:[20,10,10,14,14,14,14]},{name:'Por semana',rows:G(X.sem),widths:[20,10,10,14,14,14,14]},{name:'Por producto',rows:G(X.prodG),widths:[50,10,10,14,14,14,14]}])}
 }
@@ -412,6 +447,11 @@ app.addEventListener('click',async e=>{
   if(a==='printLib')return imprimirLib();
   if(a==='cerrarLotePanel'){const l=(S.lotes||[]).find(x=>x.id===b.dataset.id);if(!l||!confirm(`¿Cerrar el lote ${l.lote} (${corto(l.linea)})?`))return;
     const {error}=await sb.rpc('cerrar_lote_pqs',{p_id:l.id,p_comentario:'Cerrado desde el panel de Calidad'});if(error)return toast('No se ha podido cerrar: '+error.message);toast('Lote cerrado');return cargar()}
+  // Otras tareas
+  if(a==='taNueva'){S.tarea={titulo:'',asignado:'',fecha:hoy(),turno:'',instrucciones:'',pide_foto:false,adj:[]};S.err='';return render()}
+  if(a==='taCancelar'){S.tarea=null;S.err='';return render()}
+  if(a==='taQuitarAdj'){S.tarea.adj.splice(+b.dataset.i,1);return render()}
+  if(a==='taGuardar')return guardarTarea(b);
   // Programar toma de muestras
   if(a==='progNuevo'){S.prog={fecha:hoy(),turno:'',instrucciones:'',items:[]};S.err='';return render()}
   if(a==='progCancelar'){S.prog=null;S.err='';return render()}
@@ -426,6 +466,7 @@ app.addEventListener('click',async e=>{
 });
 app.addEventListener('input',e=>{const t=e.target;
   if(t.id==='fq'){S.f.q=t.value;clearTimeout(t._q);t._q=setTimeout(()=>{const pos=t.selectionStart;render();const q=$('#fq');if(q){q.focus();q.setSelectionRange(pos,pos)}},300);return}
+  if(S.tarea&&t.dataset.tg&&t.type!=='checkbox'){S.tarea[t.dataset.tg]=t.value;if(S.err){S.err='';const er=app.querySelector('.err');if(er)er.remove()}return}
   if(S.prog&&t.dataset.g){S.prog[t.dataset.g]=t.value;return}
   if(S.prog&&t.dataset.i!==undefined&&t.dataset.k){const it=S.prog.items[+t.dataset.i];it[t.dataset.k]=t.value;if(t.dataset.k==='codigo'){const s=$('#pc'+t.dataset.i);if(s)s.textContent=(VC.art(t.value)||{}).d||''}}
 });
@@ -435,6 +476,11 @@ app.addEventListener('change',async e=>{
   if(t.id==='fv'){f.volante=t.value;return render()}if(t.id==='ft'){f.turno=t.value;return render()}if(t.id==='fe'){f.estado=t.value;return render()}
   if(t.id==='ilote'){S.inf.lote=t.value;return render()}
   if(t.id==='pcod'){S.inf.codigo=t.value;return render()}if(t.id==='plin'){S.inf.linea=t.value;return render()}if(t.id==='ptur'){S.inf.turno=t.value;return render()}
+  if(S.tarea&&t.dataset.tg){S.tarea[t.dataset.tg]=t.type==='checkbox'?t.checked:t.value;return}
+  if(t.id==='taadj'&&S.tarea){const files=[...t.files];for(const f of files){const pdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+      if(pdf){if(f.size>20*1048576){toast('«'+f.name+'» pesa más de 20 MB');continue}S.tarea.adj.push({nombre:f.name,tipo:'pdf',blob:f})}
+      else{try{S.tarea.adj.push({nombre:f.name.replace(/\.[^.]+$/,'')+'.jpg',tipo:'img',blob:await VC.reducirFoto(f)})}catch(err){toast('No se ha podido leer «'+f.name+'»')}}}
+    return render()}
   if(S.prog&&t.dataset.g){S.prog[t.dataset.g]=t.value;return}
   if(S.prog&&t.dataset.i!==undefined&&t.dataset.k){S.prog.items[+t.dataset.i][t.dataset.k]=t.value;return}
   if(t.id==='fmae'){const file=t.files[0];if(!file)return;
@@ -463,6 +509,7 @@ dlg.addEventListener('click',async e=>{
     const {error}=await sb.from(TB[t]).update(upd).eq('id',r.id);if(error)return toast('No se ha podido guardar');Object.assign(r,upd);toast('Guardado');dlg.close();return}
   if(a==='delReg'){if(!confirm(`¿Borrar el registro ${r.numero}? No se puede deshacer.`))return;
     if((r.fotos||[]).length)await sb.storage.from('fotos').remove(r.fotos);
+    if((r.adjuntos||[]).length)await sb.storage.from('estandar').remove(r.adjuntos.map(a=>a.path));
     const {error}=await sb.from(TB[t]).delete().eq('id',r.id);if(error)return toast('No se ha podido borrar');
     S.R[t]=(S.R[t]||[]).filter(x=>x.id!==r.id);S.old[t]=(S.old[t]||[]).filter(x=>x.id!==r.id);dlg.close();toast('Registro borrado');return}
 });
