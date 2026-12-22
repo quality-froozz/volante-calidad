@@ -210,33 +210,77 @@ function statsLote(L){const A=S.E?S.E.atributos:[];const B=L.flatMap(r=>(r.botes
   return {n,attrs:A.filter(a=>B.some(b=>(b.v||{})[a.k]>0)).map(a=>({a,o:per(a.k)})),prod:fin('prod'),pack:fin('pack'),B}}
 const P=(o,v)=>o.n?pct(o[v],o.n):0;
 function estadoLib(st){const U=(S.E&&S.E.umbrales)||{rojo:3,ambar:14};const r=Math.max(P(st.prod,1),P(st.pack,1)),a=Math.max(P(st.prod,2),P(st.pack,2));return {ok:!(r>U.rojo||a>U.ambar),r,a,U}}
+// ---------- Informe de liberación por lote (pantalla y PDF) ----------
+const LR_CSS=`.lr{--g:#0aac23;--a:#fbb315;--r:#dc3c3d;--ink:#2B2523;--mut:#5F6368;--line:#E2E4E8;--soft:#F6F7F9;color:var(--ink);font-family:"DM Sans",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.lr *{box-sizing:border-box}.lr h4{font:700 13px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.lr .hd{display:grid;grid-template-columns:130px 1fr 150px;border:1px solid var(--ink);margin-bottom:14px}.lr .hd>div{padding:8px 10px;display:flex;align-items:center;justify-content:center}.lr .hd>div+div{border-left:1px solid var(--ink)}
+.lr .hd img{width:100px;filter:brightness(0)}.lr .hd .t{flex-direction:column;font:700 17px Georgia,serif;text-align:center}.lr .hd .t span{font:12px Arial,sans-serif;margin-top:2px}.lr .hd .m{flex-direction:column;align-items:flex-start;font-size:11px;line-height:1.5}
+.lr .hero{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:14px;margin-bottom:14px}
+.lr .badge{border-radius:12px;padding:16px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:4px}.lr .badge.ok{background:#0a7d1c}.lr .badge.no{background:var(--r)}
+.lr .badge b{font:800 26px Georgia,serif;display:flex;align-items:center;gap:10px}.lr .badge b i{font-style:normal;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.25);font:800 20px Arial}.lr .badge span{font-size:13px;opacity:.95}
+.lr .gauges{border:1px solid var(--line);border-radius:12px;padding:12px 14px 16px;display:grid;gap:16px}
+.lr .gauge .lbl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}.lr .gauge .lbl b{font-variant-numeric:tabular-nums}
+.lr .track{position:relative;height:12px;border-radius:6px;background:var(--soft);border:1px solid var(--line);overflow:visible}.lr .track i{position:absolute;left:0;top:0;bottom:0;border-radius:6px}
+.lr .track .lim{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}.lr .track .lim span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:10px;white-space:nowrap;color:var(--mut)}
+.lr .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}.lr .kpi{background:var(--soft);border-radius:10px;padding:10px 12px}.lr .kpi b{display:block;font:800 22px Georgia,serif}.lr .kpi span{font-size:11px;color:var(--mut)}
+.lr table.info{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px}.lr table.info th,.lr table.info td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}.lr table.info th{background:var(--soft);font-size:11px;color:var(--mut)}
+.lr .two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;align-items:start}.lr .stack{display:grid;gap:14px;align-content:start}.lr .box{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.lr .leg{display:flex;gap:14px;font-size:11px;color:var(--mut);margin:-4px 0 10px}.lr .leg span{display:flex;align-items:center;gap:5px}.lr .leg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.lr .row{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:2px 10px;align-items:center;margin:5px 0}.lr .row .n{font-size:11.5px;display:flex;flex-direction:column;line-height:1.25}.lr .row .n em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums;font-size:10px}
+.lr .bar{display:flex;gap:2px;height:12px}.lr .bar i{display:block;height:100%}.lr .bar i:first-child{border-radius:4px 0 0 4px}.lr .bar i:last-child{border-radius:0 4px 4px 0}.lr .bar i:only-child{border-radius:4px}
+.lr .row.tot{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}.lr .row.tot .n{font-weight:700}.lr .row.tot .bar{height:16px}
+.lr .g{background:var(--g)}.lr .a{background:var(--a)}.lr .r{background:var(--r)}
+.lr .evo{display:flex;align-items:flex-end;gap:10px;height:110px;padding:18px 4px 0;border-bottom:1px solid #c2c2c2;overflow-x:auto}.lr .evo .col{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:34px;height:100%;justify-content:flex-end}
+.lr .evo .stk{display:flex;flex-direction:column-reverse;gap:2px;width:24px}.lr .evo .stk i{display:block;width:100%}.lr .evo .stk i:first-child{border-radius:0 0 4px 4px}.lr .evo .stk i:last-child{border-radius:4px 4px 0 0}.lr .evo .stk i:only-child{border-radius:4px}
+.lr .evo .v{font-size:10px;color:var(--mut);font-variant-numeric:tabular-nums}.lr .evo-x{display:flex;gap:10px;padding:4px 4px 0;overflow-x:hidden}.lr .evo-x span{min-width:34px;text-align:center;font-size:10px;color:var(--mut)}
+.lr .pots{display:grid;gap:5px;font-size:11px}.lr .pots div{display:flex;align-items:center;gap:3px;flex-wrap:wrap}.lr .pots div>span{width:118px;color:var(--mut);flex:none}.lr .pots b{width:20px;height:20px;border-radius:4px;display:grid;place-items:center;color:#fff;font:700 9px Arial}.lr .pots b.a{color:#0b0b0b}
+.lr .coms{font-size:12px;margin:0;padding-left:18px}.lr .coms li{margin:3px 0}.lr .coms span{color:var(--mut)}
+.lr .foot{font-size:10px;color:var(--mut);margin-top:10px}
+@media screen and (max-width:800px){.lr .hero,.lr .two{grid-template-columns:1fr}.lr .kpis{grid-template-columns:repeat(2,1fr)}}
+@media print{.lr .kpi b{font-size:17px}.lr .badge b{font-size:21px}.lr .box{padding:8px 10px}.lr .two,.lr .stack{gap:8px}.lr .two,.lr .hero,.lr .kpis,.lr table.info,.lr .hd{margin-bottom:8px}.lr .evo{height:80px}.lr .row{margin:2px 0}.lr .kpi{padding:7px 10px}.lr .gauges{padding:8px 12px 14px;gap:14px}.lr h4{margin-bottom:6px}}`;
+const pctTxt=v=>(Math.round(v*10)/10).toString().replace(/\.0$/,'')+'%';
+function libData(){const m=lotesPQS(),L=m[S.inf.lote];if(!L)return null;
+  const asc=L.slice().sort((a,b)=>String(a.creado).localeCompare(String(b.creado)));const r0=L[0],st=statsLote(L),e=estadoLib(st),p=r0.producto||{},lib=S.lib[r0.lote]||{};
+  return {L:asc,r0,st,e,p,lib,cajas:lib.cajas,cus:lib.cajas!=null&&r0.n_botes?lib.cajas*r0.n_botes:''}}
+function libHTML(D,print){const {L,r0,st,e,p,cajas,cus}=D,R=C.registros.liberacion,base=location.href.replace(/[^/]*$/,'');
+  const barra=o=>{const n=o.n||1,seg=[['g',o[3]],['a',o[2]],['r',o[1]]].filter(x=>x[1]>0);return `<div class="bar" role="img" aria-label="Green ${pctTxt(100*o[3]/n)}, amber ${pctTxt(100*o[2]/n)}, red ${pctTxt(100*o[1]/n)}">${seg.map(([c,v])=>`<i class="${c}" style="flex:${v}" title="${({g:'Green',a:'Amber',r:'Red'})[c]}: ${v} of ${o.n} pots (${pctTxt(100*v/n)})"></i>`).join('')}</div>`};
+  const fila=(nombre,o,tot)=>`<div class="row${tot?' tot':''}"><div class="n"><span>${esc(nombre)}</span><em>G ${pctTxt(P(o,3))} · A ${pctTxt(P(o,2))} · R ${pctTxt(P(o,1))}</em></div>${barra(o)}</div>`;
+  const panel=(tit,grp,fin)=>`<div class="box"><h4>${tit}</h4><div class="leg"><span><i class="g"></i>Green</span><span><i class="a"></i>Amber</span><span><i class="r"></i>Red</span></div>${st.attrs.filter(x=>x.a.grupo===grp).map(x=>fila(x.a.en,x.o)).join('')}${fila(tit,fin,true)}</div>`;
+  const gauge=(lbl,v,lim,cls)=>{const max=Math.max(lim*2.5,v*1.15,1);return `<div class="gauge"><div class="lbl"><span>${lbl}</span><b>${pctTxt(v)} <span style="font-weight:400;color:var(--mut)">· limit ${lim}%</span></b></div><div class="track"><i class="${v>lim?'r':cls}" style="width:${Math.min(100,100*v/max)}%"></i><div class="lim" style="left:${100*lim/max}%"><span>${lim}%</span></div></div></div>`};
+  const worst=b=>Math.min(b.prod||3,b.pack||3);
+  const cols=L.map(r=>{const B=r.botes||[],c={3:0,2:0,1:0};B.forEach(b=>c[worst(b)]++);return {r,c,n:B.length}});const maxN=Math.max(1,...cols.map(x=>x.n));
+  const evo=`<div class="evo">${cols.map(({r,c,n})=>`<div class="col" title="${esc(r.hora||'')} · ${esc(lineaEN(r.linea))}: ${c[3]} green, ${c[2]} amber, ${c[1]} red"><span class="v">${c[1]||c[2]?`${c[2]+c[1]}✕`:''}</span><div class="stk" style="height:${100*n/maxN}%">${[['g',c[3]],['a',c[2]],['r',c[1]]].filter(x=>x[1]).map(([k,v])=>`<i class="${k}" style="flex:${v}"></i>`).join('')}</div></div>`).join('')}</div><div class="evo-x">${cols.map(({r})=>`<span>${esc(r.hora||'')}</span>`).join('')}</div>`;
+  const pots=`<div class="pots">${L.map(r=>`<div><span>${esc(fecha(r.fecha).slice(0,5))} ${esc(r.hora||'')} · ${esc(lineaEN(r.linea))}</span>${(r.botes||[]).map(b=>{const w=worst(b);return `<b class="${{3:'g',2:'a',1:'r'}[w]}" title="Pot ${b.n}: ${({3:'green',2:'amber',1:'red'})[w]}${b.com?' · '+esc(b.com):''}">${b.n}</b>`}).join('')}</div>`).join('')}</div>`;
+  const peores=st.attrs.map(x=>({...x,mal:x.o[1]+x.o[2]})).filter(x=>x.mal).sort((a,b)=>b.o[1]-a.o[1]||b.mal-a.mal).slice(0,5);
+  const coms=L.flatMap(r=>(r.botes||[]).filter(b=>b.com).map(b=>`<li><span>${esc(r.hora||'')} · ${esc(lineaEN(r.linea))} · pot ${b.n}:</span> ${esc(b.com)}</li>`));
+  const lines=[...new Set(L.map(r=>lineaEN(r.linea)))].join(', ');
+  return `<div class="lr">
+   ${print?`<div class="hd"><div><img src="${base}img/logo.png" alt="Froozz"></div><div class="t">${esc(R.titulo)}<span>${esc(C.empresa)}</span></div><div class="m">Code: ${esc(R.codigo)}<br>Rev: ${esc(R.rev)}<br>Date: ${esc(R.fecha)}</div></div>`:''}
+   <div class="hero"><div class="badge ${e.ok?'ok':'no'}"><b><i>${e.ok?'✓':'✕'}</i>${e.ok?'Released':'No released'}</b><span>Batch ${esc(r0.lote)} · ${esc(p.descripcion||r0.codigo)}</span></div>
+    <div class="gauges">${gauge('Red pots (worst of in-pack / on-pack)',e.r,e.U.rojo,'r')}${gauge('Amber pots',e.a,e.U.ambar,'a')}</div></div>
+   <div class="kpis"><div class="kpi"><b>${L.length}</b><span>PQS checks</span></div><div class="kpi"><b>${st.n}</b><span>Pots assessed</span></div><div class="kpi"><b>${pctTxt(P(st.prod,3))}</b><span>In-pack green</span></div><div class="kpi"><b>${pctTxt(P(st.pack,3))}</b><span>On-pack green</span></div><div class="kpi"><b style="font-size:16px">${esc(lines)}</b><span>Line(s)</span></div></div>
+   <table class="info"><tr><th>Product</th><th>Format</th><th>Batch</th><th>Produced TUs</th><th>Produced CUs</th><th>Period</th><th>Prepared by</th></tr>
+   <tr><td>${esc(p.descripcion||r0.codigo)}<br><small>${esc(r0.codigo)} · ${esc(p.cliente||'')}</small></td><td>${esc((r0.gramos||'')+' g')} ${r0.envase==='doypack'?'doypack':'pot'}</td><td><b>${esc(r0.lote)}</b></td><td>${cajas!=null?esc(cajas):'—'}</td><td>${cus!==''?esc(cus):'—'}</td><td>${esc(fecha(L[0].fecha))} ${esc(L[0].hora||'')} – ${esc(fecha(L[L.length-1].fecha))} ${esc(L[L.length-1].hora||'')}</td><td>${esc(C.preparadoPor)}</td></tr></table>
+   <div class="two"><div class="stack">${panel('IN-PACKS PQS','producto',st.prod)}
+     <div class="box"><h4>Evolution through the batch</h4><div class="leg"><span><i class="g"></i>Green</span><span><i class="a"></i>Amber</span><span><i class="r"></i>Red</span><span>pots per check (worst result)</span></div>${evo}</div>
+     <div class="box"><h4>Main defects</h4>${peores.length?peores.map(x=>fila(x.a.en,x.o)).join(''):'<p style="font-size:12px;margin:0">No defects.</p>'}</div></div>
+    <div class="stack">${panel('ON-PACKS PQS','packaging',st.pack)}
+     <div class="box"><h4>Pot map</h4>${pots}</div>
+     <div class="box"><h4>Quality patrol comments</h4>${coms.length?`<ul class="coms">${coms.slice(0,30).join('')}</ul>`:'<p style="font-size:12px;margin:0">No comments.</p>'}</div></div></div>
+   <p class="foot">Release criteria (${esc((S.E&&S.E.version)||'PQS')}): red ≤ ${e.U.rojo}% and amber ≤ ${e.U.ambar}% of pots assessed. Each pot takes its worst characteristic. Comments are recorded in Spanish by the quality patrol.</p></div>`}
 function vLib(){const m=lotesPQS(),keys=Object.keys(m).sort((a,b)=>m[b][0].creado.localeCompare(m[a][0].creado));const I=S.inf;
   if(!keys.length)return '<p class="mut">No hay controles de calidad de envasado en las fechas del filtro. Cambia las fechas en la pestaña Calidad envasado.</p>';
   if(!I.lote||!m[I.lote])I.lote=keys[0];
-  const L=m[I.lote],r0=L[0],st=statsLote(L),e=estadoLib(st),lib=S.lib[r0.lote]||{};const caja=r0.n_botes||'';
-  const tb=(t,grp,fin)=>`<table><thead><tr><th>${t}</th><th class="num">Green</th><th class="num">Amber</th><th class="num">Red</th></tr></thead><tbody>${st.attrs.filter(x=>x.a.grupo===grp).map(x=>`<tr><td>${esc(x.a.en)}</td><td class="num">${P(x.o,3)}%</td><td class="num">${P(x.o,2)}%</td><td class="num">${P(x.o,1)}%</td></tr>`).join('')}<tr style="font-weight:700"><td>${grp==='producto'?'IN-PACKS PQS':'ON-PACKS PQS'}</td><td class="num">${P(fin,3)}%</td><td class="num">${P(fin,2)}%</td><td class="num">${P(fin,1)}%</td></tr></tbody></table>`;
+  if(!document.getElementById('lrcss')){const st=document.createElement('style');st.id='lrcss';st.textContent=LR_CSS;document.head.append(st)}
+  const D=libData();const lt=(S.lotes||[]).some(l=>l.lote===D.r0.lote&&l.codigo===D.r0.codigo);
   return `<div class="filters"><div style="flex:2 1 320px"><label for="ilote">Lote</label><select id="ilote">${keys.map(k=>{const x=m[k][0];return `<option value="${esc(k)}"${k===I.lote?' selected':''}>${esc(x.lote)} · ${esc(prod(x))} (${m[k].length} controles)</option>`}).join('')}</select></div>
-   <div><label for="icajas">Cajas producidas (TUs)</label><input type="number" id="icajas" min="0" value="${esc(lib.cajas??'')}"></div><div style="flex:0"><label>&nbsp;</label><button data-act="saveCajas">Guardar</button></div></div>
-   <div class="stats"><div class="stat"><b>${L.length}</b><span>controles de envasado</span></div><div class="stat"><b>${st.n}</b><span>botes evaluados</span></div><div class="stat"><b style="color:${e.ok?'var(--ok)':'var(--acc)'}">${e.ok?'Released':'No released'}</b><span>rojo ${e.r}% (máx. ${e.U.rojo}%) · ámbar ${e.a}% (máx. ${e.U.ambar}%)</span></div></div>
-   <div class="grid2" style="gap:0 24px;align-items:start"><div>${tb('IN-PACKS · Characteristic','producto',st.prod)}</div><div>${tb('ON-PACKS · Characteristic','packaging',st.pack)}</div></div>
-   <div class="row"><span class="mut small">CUs = cajas × ${caja} uds/caja</span><span class="sp"></span><button class="pri" data-act="printLib">Imprimir / guardar PDF (inglés)</button></div>`}
-function imprimirLib(){const m=lotesPQS(),L=m[S.inf.lote];if(!L)return;const r0=L[0],st=statsLote(L),e=estadoLib(st),R=C.registros.liberacion,p=r0.producto||{},lib=S.lib[r0.lote]||{},base=location.href.replace(/[^/]*$/,'');
-  const cajas=lib.cajas,cus=cajas!=null&&r0.n_botes?cajas*r0.n_botes:'';
-  const tb=(grp,fin,tit)=>`<table class="d"><tr><th colspan="4" class="sec">${tit}</th></tr><tr><th>Characteristic</th><th>Green</th><th>Amber</th><th>Red</th></tr>${st.attrs.filter(x=>x.a.grupo===grp).map(x=>`<tr><td>${esc(x.a.en)}</td><td>${P(x.o,3)}%</td><td>${P(x.o,2)}%</td><td>${P(x.o,1)}%</td></tr>`).join('')}<tr class="tot"><td>${tit}</td><td>${P(fin,3)}%</td><td>${P(fin,2)}%</td><td>${P(fin,1)}%</td></tr></table>`;
-  const coms=L.flatMap(r=>(r.botes||[]).filter(b=>b.com).map(b=>`${fecha(r.fecha)} ${r.hora} · ${lineaEN(r.linea)} · pot ${b.n}: ${b.com}`));
+   <div><label for="icajas">Cajas producidas (TUs)</label><input type="number" id="icajas" min="0" value="${esc(D.lib.cajas??'')}"></div><div style="flex:none"><label>&nbsp;</label><button data-act="saveCajas">Guardar</button></div>
+   <div style="flex:none"><label>&nbsp;</label><button class="pri" data-act="printLib">Imprimir / PDF</button></div></div>
+   ${lt?'<p class="warn small">Este lote todavía está <b>en curso</b>: el informe puede cambiar con los próximos controles.</p>':''}
+   <div class="blk" style="background:#fff;border:1px solid var(--line)">${libHTML(D,false)}</div>`}
+function imprimirLib(){const D=libData();if(!D)return;
   const w=window.open('','_blank');if(!w){toast('Permite las ventanas emergentes para imprimir');return}
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(R.codigo)} ${esc(r0.lote)}</title><style>
-  body{font:11px/1.4 Arial,sans-serif;color:#3B2625;margin:14mm 12mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #3B2625;padding:5px 7px;text-align:left;vertical-align:top}
-  .h td{text-align:center;vertical-align:middle}.h img{width:100px;filter:brightness(0)}.h .t{font:700 16px Georgia,serif}.h .m{text-align:left;font-size:10px;width:140px}
-  .d{margin-top:10px}.d th{background:#F3F4F6}.d td:not(:first-child),.d th:not(:first-child){text-align:center;width:14%}.sec{background:#3B2625!important;color:#fff;text-align:left!important}.tot td{font-weight:700;background:#F3F4F6}
-  .st{font:700 15px Georgia,serif;color:${e.ok?'#2f7a4a':'#b3261e'}}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}@page{size:A4;margin:0}</style></head><body>
-  <table class="h"><tr><td style="width:140px"><img src="${base}img/logo.png" alt="Froozz"></td><td class="t">${esc(R.titulo)}<br><span style="font:11px Arial">${esc(C.empresa)}</span></td><td class="m">Code: ${esc(R.codigo)}<br>Rev: ${esc(R.rev)}<br>Date: ${esc(R.fecha)}<br>Page 1 of 1</td></tr></table>
-  <table class="d"><tr><th colspan="7" class="sec">PRODUCT INFORMATION</th></tr><tr><th>Product</th><th>Format</th><th>Batch</th><th>Produced TUs</th><th>Produced CUs</th><th>Prepared by</th><th>Status</th></tr>
-  <tr><td>${esc(p.descripcion||r0.codigo)}<br><small>${esc(r0.codigo)} · ${esc(p.cliente||'')}</small></td><td>${esc((r0.gramos||'')+'g')} ${esc(r0.envase==='doypack'?'doypack':'pot')}</td><td>${esc(r0.lote)}</td><td>${cajas!=null?esc(cajas)+' ud':''}</td><td>${cus!==''?esc(cus)+' ud':''}</td><td>${esc(C.preparadoPor)}</td><td class="st">${e.ok?'Released':'No released'}</td></tr></table>
-  <p style="margin:8px 0 0">PQS checks: <b>${L.length}</b> · Pots assessed: <b>${st.n}</b> · From ${esc(fecha(L[L.length-1].fecha))} ${esc(L[L.length-1].hora||'')} to ${esc(fecha(r0.fecha))} ${esc(r0.hora||'')} · Lines: ${esc([...new Set(L.map(r=>lineaEN(r.linea)))].join(', '))} · Criteria: red ≤ ${e.U.rojo}% and amber ≤ ${e.U.ambar}% (red ${e.r}%, amber ${e.a}%).</p>
-  <div class="two">${tb('producto',st.prod,'IN-PACKS PQS')}${tb('packaging',st.pack,'ON-PACKS PQS')}</div>
-  ${coms.length?`<table class="d"><tr><th class="sec">COMMENTS (defects recorded by the quality patrol, in Spanish)</th></tr>${coms.slice(0,40).map(c=>`<tr><td>${esc(c)}</td></tr>`).join('')}</table>`:''}
-  <script>window.onload=()=>setTimeout(()=>print(),400)<\/script></body></html>`);w.document.close();
+  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(C.registros.liberacion.codigo)} ${esc(D.r0.lote)}</title><style>body{margin:10mm}@page{size:A4;margin:0}${LR_CSS}.lr .box,.lr .hero,.lr .kpis{break-inside:avoid}</style></head><body>${libHTML(D,true)}<script>window.onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);w.document.close();
 }
 function datosPer(){const I=S.inf;return S.R.pqs.filter(r=>(!I.codigo||r.codigo===I.codigo)&&(!I.linea||lineaEN(r.linea)===I.linea)&&(!I.turno||r.turno===I.turno))}
 const semana=d=>{const x=new Date(d+'T12:00:00');const t=new Date(Date.UTC(x.getFullYear(),x.getMonth(),x.getDate()));const dn=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-dn);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return t.getUTCFullYear()+'-S'+String(Math.ceil(((t-y)/864e5+1)/7)).padStart(2,'0')};

@@ -52,8 +52,8 @@ async function salir(){await sb.auth.signOut();Object.assign(S,{user:null,perfil
 async function cargarMenu(){
   const desde=new Date(Date.now()-12*3600e3).toISOString();
   const [tm,mt,pq,ba,lo]=await Promise.all([
-    sb.from('muestreos').select('id,fecha').eq('estado','Pendiente').lte('fecha',hoy()),
-    sb.from('muestras_lote').select('id').eq('cerrado',false),
+    sb.from('muestreos').select('*').eq('estado','Pendiente').lte('fecha',hoy()).order('fecha'),
+    sb.from('muestras_lote').select('*').eq('cerrado',false).order('creado'),
     sb.from('pqs').select('lote_id,creado').gte('creado',new Date(Date.now()-3*864e5).toISOString()).order('creado',{ascending:false}),
     sb.from('banado').select('linea,creado').gte('creado',desde).order('creado',{ascending:false}),
     sb.from('pqs_lotes').select('*').eq('abierto',true).order('creado')]);
@@ -63,7 +63,7 @@ async function cargarMenu(){
     const sug=lista('lineas_banado').map((l,i)=>({l,i,t:ul[l]||''})).sort((a,b)=>a.t.localeCompare(b.t)||a.i-b.i).slice(0,C.banadoLineas).map(x=>corto(x.l));
     bano={ultimo:ahora(new Date(ub.creado)),ronda:[...new Set(ronda)],proximo:ahora(prox),vencido:Date.now()>prox.getTime(),sug}}
   const ult={};(pq.data||[]).forEach(r=>{if(r.lote_id&&!ult[r.lote_id])ult[r.lote_id]=r.creado});
-  S.menu={bano,ba:bano&&bano.vencido?'Toca ya':'',tm:(tm.data||[]).length,mt:(mt.data||[]).length,pqs:(lo.data||[]).map(r=>{const u=ult[r.id]||r.creado,prox=new Date(new Date(u).getTime()+C.pqsCadaHoras*3600e3);return {id:r.id,linea:r.linea,molde:r.molde,codigo:r.codigo,desc:(r.producto||{}).descripcion||'',lote:r.lote,ultimo:ahora(new Date(u)),proximo:ahora(prox),vencido:Date.now()>prox.getTime(),t:prox.getTime()}}).sort((a,b)=>a.t-b.t)};
+  S.menu={bano,ba:bano&&bano.vencido?'Toca ya':'',tmRows:tm.data||[],mtRows:mt.data||[],tm:(tm.data||[]).length,mt:(mt.data||[]).length,pqs:(lo.data||[]).map(r=>{const u=ult[r.id]||r.creado,prox=new Date(new Date(u).getTime()+C.pqsCadaHoras*3600e3);return {id:r.id,linea:r.linea,molde:r.molde,codigo:r.codigo,desc:(r.producto||{}).descripcion||'',lote:r.lote,ultimo:ahora(new Date(u)),proximo:ahora(prox),vencido:Date.now()>prox.getTime(),t:prox.getTime()}}).sort((a,b)=>a.t-b.t)};
   if(S.view==='menu')rerender();
 }
 
@@ -94,8 +94,7 @@ V.menu=()=>{const M=S.menu||{};const vencidos=(M.pqs||[]).filter(p=>p.vencido);
   const tile=(act,v,t,sub,main,badge)=>`<button class="tile${main?' main':''}" data-act="${act}" data-v="${v}"><b>${esc(t)}</b><span>${esc(sub)}</span>${badge?`<span class="num">${esc(badge)}</span>`:''}</button>`;
   return `<p class="kick">${esc(fecha(hoy()))}</p><h2>¿Qué vas a registrar?</h2>
   ${S.maestroOk?'':'<p class="warn">Todavía no se ha cargado el maestro de artículos. Puedes registrar igualmente escribiendo el producto a mano.</p>'}
-  ${M.bano?`<div class="${M.bano.vencido?'warn':'okbox'}" style="margin-top:14px"><b>Control calidad bañado</b> · cada ${C.banadoCadaHoras} h, ${C.banadoLineas} líneas<button class="seguir" data-act="nueva" data-v="ba"><span>último ${esc(M.bano.ultimo)} (${esc(M.bano.ronda.join(', '))}) · próximo <b>${esc(M.bano.proximo)}</b>${M.bano.vencido?' · <b>¡toca ya!</b>':''}<br><span class="small">Te tocan: ${esc(M.bano.sug.join(' y '))}</span></span><span aria-hidden="true">Hacer →</span></button></div>`:''}
-  ${(M.pqs||[]).length?`<div class="${vencidos.length?'warn':'okbox'}" style="margin-top:14px"><b>Lotes en curso · control calidad envasado</b> · control cada ${C.pqsCadaHoras} h${M.pqs.map(lotePQS).join('')}</div>`:''}
+  ${pendientes(M,vencidos)}
   <div class="tiles">
    ${tile('nueva','pqs','Control calidad envasado','Caja de envío cada 2 h según el estándar PQS',true,vencidos.length?'Toca ya':'')}
    ${tile('nueva','ba','Control calidad bañado',`${C.banadoPiezas} piezas a la salida del túnel · ${C.banadoLineas} líneas cada ${C.banadoCadaHoras} h`,true,M.ba)}
@@ -106,13 +105,21 @@ V.menu=()=>{const M=S.menu||{};const vencidos=(M.pqs||[]).filter(p=>p.vencido);
    ${tile('ir','mtList','Muestroteca y degustaciones','Unidades de inicio, mitad, final y muestroteca',false,M.mt?M.mt+' lote'+(M.mt>1?'s':'')+' en curso':'')}
    ${tile('ir','tmList','Toma de muestras','Superficies y muestras que pide Calidad',false,M.tm?M.tm+' pendiente'+(M.tm>1?'s':''):'')}
    ${tile('ir','art','Consultar artículo','Materiales de cada código de bañado y envasado',false)}
-   ${tile('mis','','Mis registros','Lo que has registrado estos días',false)}
+   ${tile('mis','','Registros del equipo','Lo que habéis registrado estos días',false)}
   </div>
   <div class="row" style="margin-top:26px"><button data-act="ir" data-v="jornada">Cambiar turno o coordinador</button><button data-act="ir" data-v="clave">Cambiar mi contraseña</button></div>`};
 V.claveNueva=()=>`<p class="kick">Antes de empezar</p><h2>Elige tu contraseña</h2><p class="mut">La contraseña que te ha dado Calidad es provisional. Elige una tuya: solo la sabrás tú.</p>
   <label for="p1">Contraseña nueva (mínimo 8 caracteres)</label><input type="password" id="p1" autocomplete="new-password"><label for="p2">Repítela</label><input type="password" id="p2" autocomplete="new-password">
   ${errHTML()}<div class="row"><span class="sp"></span><button class="pri" data-act="guardarClave">Guardar y continuar</button></div>`;
 const lotePQS=p=>`<div class="lotepqs"><button class="seguir" data-act="pqsSeguir" data-id="${esc(p.id)}"><span><b>${esc(corto(p.linea))}</b> · ${esc(p.codigo||'')} · lote <b>${esc(p.lote||'')}</b><br><span class="small">${esc(p.desc)}<br>último ${esc(p.ultimo)} · próximo <b>${esc(p.proximo)}</b>${p.vencido?' · <b>¡toca ya!</b>':''}</span></span><span aria-hidden="true">Continuar →</span></button><button class="cerrar" data-act="cerrarLote" data-id="${esc(p.id)}">Cerrar lote</button></div>`;
+function pendientes(M,vencidos){if(!S.menu)return '<p class="mut small">Cargando lo pendiente…</p>';
+  const falta=r=>{const g=r.degustacion||{},f=C.degustaciones.filter(m=>!g[K(m)]);if(r.muestroteca==null)f.push('muestroteca');return f};
+  const bloques=[];
+  if(M.bano)bloques.push(`<div class="pblk${M.bano.vencido?' tarde':''}"><p class="ph">Control calidad bañado · cada ${C.banadoCadaHoras} h, ${C.banadoLineas} líneas</p><button class="seguir" data-act="nueva" data-v="ba"><span>último ${esc(M.bano.ultimo)} (${esc(M.bano.ronda.join(', '))}) · próximo <b>${esc(M.bano.proximo)}</b>${M.bano.vencido?' · <b>¡toca ya!</b>':''}<br><span class="small">Tocan: ${esc(M.bano.sug.join(' y '))}</span></span><span aria-hidden="true">Hacer →</span></button></div>`);
+  if((M.pqs||[]).length)bloques.push(`<div class="pblk${vencidos.length?' tarde':''}"><p class="ph">Lotes abiertos · control calidad envasado (cada ${C.pqsCadaHoras} h)</p>${M.pqs.map(lotePQS).join('')}</div>`);
+  if((M.mtRows||[]).length)bloques.push(`<div class="pblk"><p class="ph">Muestroteca y degustaciones abiertas</p>${M.mtRows.map(r=>`<button class="seguir" data-act="abrirMTm" data-id="${esc(r.id)}"><span>Lote <b>${esc(r.lote)}</b> · ${esc(r.codigo||'')}<br><span class="small">Falta: ${esc(falta(r).join(', ').toLowerCase()||'cerrar el lote')}</span></span><span aria-hidden="true">Abrir →</span></button>`).join('')}</div>`);
+  if((M.tmRows||[]).length)bloques.push(`<div class="pblk tarde"><p class="ph">Tomas de muestras pendientes</p>${M.tmRows.map(m=>`<button class="seguir" data-act="abrirTMm" data-id="${esc(m.id)}"><span>${esc(fecha(m.fecha))}${m.turno_previsto?' · turno '+esc(m.turno_previsto):''}<br><span class="small">${(m.items||[]).map(i=>esc(i.tipo==='superficie'?i.superficie:(i.clase||'muestra'))).join(' · ')}</span></span><span aria-hidden="true">Hacer →</span></button>`).join('')}</div>`);
+  return `<div class="pend"><h3>${bloques.length?'Pendiente ahora':'No hay nada pendiente'}</h3>${bloques.join('')}<p class="mut small" style="margin:8px 0 0">Lo ven todos los volantes: si lo empezó una compañera, puedes seguirlo tú.</p></div>`}
 V.clave=()=>`<h2>Cambiar mi contraseña</h2><label for="p1">Contraseña nueva (mínimo 8 caracteres)</label><input type="password" id="p1" autocomplete="new-password"><label for="p2">Repítela</label><input type="password" id="p2" autocomplete="new-password">
   ${errHTML()}<div class="row"><button data-act="menu">Cancelar</button><span class="sp"></span><button class="pri" data-act="guardarClave">Guardar</button></div>`;
 
@@ -256,7 +263,6 @@ V.pqs=()=>{const d=S.d;
   return `<p class="kick">Nuevo control · estándar PQS</p><h2>Control calidad envasado</h2><p class="ref">${esc(regTxt('pqs'))} · ${esc(S.E.version||'')}${S.Epdf?` · <a href="${esc(S.Epdf)}" target="_blank" rel="noopener">Ver estándar (PDF)</a>`:''}</p>
   ${d.lote_id?`<div class="okbox small"><b>Siguiente control del lote en curso.</b> Si ha cambiado el lote, cámbialo abajo y se abrirá uno nuevo.</div>`:(((S.menu||{}).pqs||[]).length?`<div class="okbox"><b>Continuar un lote en curso</b> (se rellenan la línea, el producto y el lote)${S.menu.pqs.map(lotePQS).join('')}</div><p class="mut small" style="margin:12px 0 0">…o empieza un lote nuevo:</p>`:'')}
   ${maquinasHTML(d,'linea','Línea de envasado (Production line)',[['Líneas de envasado','lineas_envasado']])}
-  ${preopBox(d,'preopPQS','Antes de empezar el control de calidad de envasado hay que verificar el preoperativo de envasado de esta línea.')}
   ${campoCodigo(d,'Código del producto',false)}
   <div class="grid2"><div><label for="lote">Lote (Batch number)</label><input type="text" id="lote" data-f="lote" autocapitalize="characters" value="${esc(d.lote||'')}"></div>
   <div><label for="hora">Hora (Hour)</label><input type="time" id="hora" data-f="hora" value="${esc(d.hora||'')}"></div></div>
@@ -325,7 +331,6 @@ V.ba=()=>{const d=S.d;
   return `<p class="kick">Nuevo control</p><h2>Control calidad bañado</h2><p class="ref">${esc(regTxt('banado'))} · ${C.banadoPiezas} piezas a la salida del túnel · piezas clasificadas con criterios MICC</p>
   ${S.baSug?`<div class="okbox small">Cada ${C.banadoCadaHoras} h, ${C.banadoLineas} líneas. Te tocan: ${S.baSug.map(l=>`<button type="button" class="link" data-act="baLinea" data-l="${esc(l)}">${esc(corto(l))}</button>${S.baUlt[l]?` <span class="mut">(último ${esc(ahora(new Date(S.baUlt[l])))})</span>`:' <span class="mut">(sin control)</span>'}`).join(' · ')}</div>`:''}
   ${maquinasHTML(d,'linea','Línea de bañado',[['Líneas de bañado','lineas_banado']])}
-  ${preopBox(d,'preopBA','Antes del primer control de calidad de bañado hay que verificar el preoperativo de bañado de esta línea.')}
   ${campoCodigo(d,'Código del semielaborado (S0xx)')}
   <div class="grid2"><div><label for="of">OF / lote <span class="opt-t">(opcional)</span></label><input type="text" id="of" data-f="orden" value="${esc(d.orden||'')}"></div><div><label for="hora">Hora</label><input type="time" id="hora" data-f="hora" value="${esc(d.hora||'')}"></div></div>
   <fieldset><legend>${C.banadoPiezas} piezas</legend>
@@ -427,12 +432,13 @@ function ficha(a){
 }
 
 // ================= Mis registros =================
-const TIPOS={ba:['banado','Control calidad bañado'],inc:['incidencias','Incidencia'],rx:['rayosx','Rayos X'],ld:['limpiezas','Limpieza'],po:['preoperativos','Preoperativo'],pqs:['pqs','Control calidad envasado']};
-const resumenReg=r=>({inc:()=>r.tipo||'Incidencia',rx:()=>'Rayos X · '+(r.encontrado?(r.hallazgo||'Encontrado'):'Nada encontrado'),ld:()=>'Limpieza · '+corto(r.maquina)+' · '+(r.inspeccion||''),po:()=>'Preoperativo '+(r.area||'')+' · '+corto(r.maquina)+(r.realizado===false?' · no hecho':r.correcto===false?' · NO OK':' · OK'),pqs:()=>'Calidad envasado · '+corto(r.linea),ba:()=>'Calidad bañado · '+corto(r.linea)+' · '+(r.resultado||'')})[r.t]();
-V.mis=()=>{if(!S.mis)return '<h2>Mis registros</h2><p class="mut">Cargando…</p>';
-  const L=S.mis;
-  return `<h2>Mis registros</h2><p class="mut">Últimos 30 días.</p>
-  ${L.length?`<ul class="res-list">${L.map(r=>`<li><button data-act="verReg" data-id="${r.id}"><b>${esc(r.numero)}</b><span style="flex:1">${esc(resumenReg(r))}<br><span class="mut small">${esc(fecha(r.fecha))} ${esc(r.hora||'')} · ${esc((r.producto&&r.producto.descripcion)||r.codigo||r.lote||'')}</span></span>${r.t==='inc'?`<span class="pill ${r.estado==='Cerrada'?'ok':'warn'}">${esc(r.estado)}</span>`:(r.revisado?'<span class="pill ok">Revisado</span>':'')}</button></li>`).join('')}</ul>`:'<p class="mut">Todavía no has registrado nada.</p>'}
+const TIPOS={mt:['muestras_lote','Muestroteca y degustaciones'],ba:['banado','Control calidad bañado'],inc:['incidencias','Incidencia'],rx:['rayosx','Rayos X'],ld:['limpiezas','Limpieza'],po:['preoperativos','Preoperativo'],pqs:['pqs','Control calidad envasado']};
+const resumenReg=r=>({inc:()=>r.tipo||'Incidencia',rx:()=>'Rayos X · '+(r.encontrado?(r.hallazgo||'Encontrado'):'Nada encontrado'),ld:()=>'Limpieza · '+corto(r.maquina)+' · '+(r.inspeccion||''),po:()=>'Preoperativo '+(r.area||'')+' · '+corto(r.maquina)+(r.realizado===false?' · no hecho':r.correcto===false?' · NO OK':' · OK'),pqs:()=>'Calidad envasado · '+corto(r.linea),mt:()=>'Muestroteca · lote '+(r.lote||'')+(r.cerrado?' · terminado':' · abierto'),ba:()=>'Calidad bañado · '+corto(r.linea)+' · '+(r.resultado||'')})[r.t]();
+V.mis=()=>{if(!S.mis)return '<h2>Registros del equipo</h2><p class="mut">Cargando…</p>';
+  const L=S.misMios?S.mis.filter(r=>r.usuario===S.user.id):S.mis,dias=[...new Set(L.map(r=>r.fecha))];
+  return `<h2>Registros del equipo</h2><p class="mut">Lo que habéis registrado todos los volantes en los últimos 7 días.</p>
+  <div class="seg" style="margin:10px 0" role="radiogroup"><label><input type="radio" name="mios" data-act="misFiltro" value="0"${S.misMios?'':' checked'}>Todos</label><label><input type="radio" name="mios" data-act="misFiltro" value="1"${S.misMios?' checked':''}>Solo los míos</label></div>
+  ${L.length?dias.map(dd=>`<p class="kick" style="margin:18px 0 4px">${esc(fecha(dd))}</p><ul class="res-list" style="margin:0">${L.filter(r=>r.fecha===dd).map(r=>`<li><button data-act="verReg" data-id="${r.id}"><b>${esc(r.numero)}</b><span style="flex:1">${esc(resumenReg(r))}<br><span class="mut small">${esc(r.hora||ahora(new Date(r.creado)))} · <b>${esc(r.volante||'')}</b>${r.turno?' · '+esc(r.turno):''} · ${esc((r.producto&&r.producto.descripcion)||r.codigo||r.lote||corto(r.maquina)||'')}</span></span>${r.t==='inc'?`<span class="pill ${r.estado==='Cerrada'?'ok':'warn'}">${esc(r.estado)}</span>`:(r.revisado?'<span class="pill ok">Revisado</span>':'')}</button></li>`).join('')}</ul>`).join(''):'<p class="mut">No hay registros en estos días.</p>'}
   <div class="row"><button data-act="menu">Volver al menú</button></div>`};
 V.reg=()=>{const r=S.reg;const p=r.producto||{},prod=[r.codigo,p.descripcion,p.cliente].filter(Boolean).join(' · ');
   const rows={inc:[['Fecha',fecha(r.fecha)+' '+(r.hora||'')],['Área',r.area],['Tipo',r.tipo],['Producto',prod],['Lote',r.lote],['Cantidad',VC.cantTxt(r)],['Descripción',r.descripcion],['Origen',r.origen],['Magnitud',r.magnitud],['Acción correctiva',VC.accionesTxt(r)],['¿Mercancía bloqueada?',r.bloqueo?'Sí':'No'],['Estado',r.estado],['Decisión de Calidad',r.liberacion||'']],
@@ -440,8 +446,9 @@ V.reg=()=>{const r=S.reg;const p=r.producto||{},prod=[r.codigo,p.descripcion,p.c
    ld:[['Fecha',fecha(r.fecha)],['Línea / Máquina',[r.maquina,r.molde].filter(Boolean).join(' · ')],['Motivo',[r.motivo,r.motivo_detalle].filter(Boolean).join(': ')],['Inspección visual',r.inspeccion],['Acción correctiva',r.accion],['Realizado por',r.realizado_por],['Línea liberada',r.liberada?'Sí':'No'],['Observaciones',r.observaciones]],
    po:[['Fecha',fecha(r.fecha)+' '+(r.hora||'')],['Área',r.area],['Línea / máquina',r.maquina],['OF',r.orden],['¿Hecho?',r.realizado?'Sí':'No'],['¿Bien hecho?',r.realizado?(r.correcto?'OK':'NO OK'):''],['Puntos',(r.puntos||[]).join(', ')],['Detectado',r.detalle]],
    ba:[['Fecha',fecha(r.fecha)+' '+(r.hora||'')],['Línea',r.linea],['Semielaborado',prod],['OF / lote',r.orden],['Piezas',`${r.verde} verde · ${r.ambar} ámbar · ${r.rojo} rojo (de ${r.piezas})`],['Resultado',r.resultado],['Comentarios',r.comentarios]],
+   mt:[['Fecha',fecha(r.fecha)],['Producto',prod],['Lote',r.lote],...C.degustaciones.map(m=>{const x=(r.degustacion||{})[K(m)];return ['Degustación '+m.toLowerCase(),x?(x.ok?'Cogida '+(x.hora||'')+' · '+(x.quien||''):'No cogida · '+(x.quien||'')):'Pendiente']}),['Muestroteca',r.muestroteca==null?'Pendiente':`${r.muestroteca} de ${C.muestrotecaUds}`],['Comentarios',r.comentarios],['Estado',r.cerrado?'Terminado por '+(r.cerrado_por||''):'Abierto']],
    pqs:[['Fecha',fecha(r.fecha)+' '+(r.hora||'')],['Línea',r.linea],['Producto',prod],['Lote',r.lote],['Botes',String(r.n_botes||'')],['Resultado producto',r.resumen?`${r.resumen.prod[3]} verde · ${r.resumen.prod[2]} ámbar · ${r.resumen.prod[1]} rojo`:''],['Resultado envase',r.resumen?`${r.resumen.pack[3]} verde · ${r.resumen.pack[2]} ámbar · ${r.resumen.pack[1]} rojo`:''],['Comentarios',r.comentarios]]}[r.t];
-  return `<p class="kick">${esc(TIPOS[r.t][1])}</p><h2>${esc(r.numero)}</h2><dl class="det">${[...rows,['Comentario de Calidad',r.comentario||'']].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div class="row"><button data-act="mis">← Volver</button></div>`};
+  return `<p class="kick">${esc(TIPOS[r.t][1])}</p><h2>${esc(r.numero)}</h2><p class="mut small">Hecho por <b>${esc(r.volante||'')}</b>${r.turno?' · turno '+esc(r.turno):''}${r.coordinador?' · coord. '+esc(r.coordinador):''}</p><dl class="det">${[...rows,['Comentario de Calidad',r.comentario||'']].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl><div class="row"><button data-act="mis">← Volver</button></div>`};
 
 function render(){cabecera();app.innerHTML=(V[S.view]||V.menu)();
   const f=$('#flogin');if(f)f.onsubmit=e=>{e.preventDefault();entrar(f)};}
@@ -465,7 +472,7 @@ async function abrirNuevo(v,pre){
   S.view=v;let d=null;try{d=JSON.parse(sessionStorage.getItem(DKEY())||'null')}catch(e){}
   S.d=d||Object.assign(nuevoBorrador(v),pre||{});S.fotos=[];S.err='';render();window.scrollTo(0,0);
   if(d&&!S.silencio)toast('Se ha recuperado lo que estabas escribiendo');S.silencio=false;
-  if((v==='pqs'&&S.d.paso==='cab'||v==='ba')&&S.d.linea)comprobarPreop();
+
 }
 
 // ================= Validación =================
@@ -497,12 +504,12 @@ function validar(){
     req(d.realizado,'si está hecho el preoperativo');if(d.realizado==='si')req(d.correcto,'si está bien hecho');
     if(d.realizado==='no'||d.correcto==='no'){if(d.correcto==='no')req(Object.values(d.puntos||{}).some(Boolean),'qué punto falla');req(t(d.detalle),'lo que has detectado','det')}
   }else if(v==='pqs'){
-    if(d.paso==='cab'){req(d.linea,'la línea','linea');if(/envaseff/i.test(d.linea||''))req(d.molde,'el transportador de moldes');req(d.preop,'la verificación del preoperativo de la línea');
+    if(d.paso==='cab'){req(d.linea,'la línea','linea');if(/envaseff/i.test(d.linea||''))req(d.molde,'el transportador de moldes');
       req(art(d.codigo),'un código de producto del maestro','codigo');req(t(d.lote),'el lote','lote');req(d.hora,'la hora','hora')}
     else if(d.paso==='bote'){const b=d.botes[d.i];req(b.piezas!==''&&b.piezas!=null,'el número de piezas');
       const malo=attrs(d.envase).some(a=>{const x=valor(b,a);return x===1||x===2});if(malo)req(t(b.com),'el comentario del bote (hay ámbar o rojo)','bcom')}
   }else if(v==='ba'){
-    req(d.linea,'la línea de bañado','linea');req(d.preop,'la verificación del preoperativo de bañado de la línea');req(art(d.codigo)||(K(d.codigo)&&t(d.pnom)),'el código del semielaborado','codigo');req(d.hora,'la hora','hora');
+    req(d.linea,'la línea de bañado','linea');req(art(d.codigo)||(K(d.codigo)&&t(d.pnom)),'el código del semielaborado','codigo');req(d.hora,'la hora','hora');
     const c=baCuenta(d);req(c.v>=0,`que no haya más de ${C.banadoPiezas} piezas contadas`);if(d.def.otros&&(d.def.otros.a||d.def.otros.r))req(t(d.comentarios),'qué es «Otros» en los comentarios','bcom');
   }else if(v==='mtNew'){
     req(art(d.codigo)||(K(d.codigo)&&t(d.pnom)),'el código del producto','codigo');req(t(d.lote),'el lote','lote');req(d.fecha,'la fecha','fecha');
@@ -628,13 +635,14 @@ app.addEventListener('input',e=>{
 });
 app.addEventListener('change',async e=>{
   const t=e.target;
+  if(t.dataset.act==='misFiltro'){S.misMios=t.value==='1';return rerender()}
   if(S.d&&(t.type==='radio'||t.type==='checkbox')&&(t.dataset.f||t.dataset.p)){
     let val=t.type==='checkbox'?t.checked:t.value;
     if(t.dataset.p&&/^deg\.\w+\.ok$/.test(t.dataset.p)){val=t.value==='si';const k=t.dataset.p.split('.')[1];if(val&&!S.d.deg[k].hora)S.d.deg[k].hora=ahora();if(!S.d.deg[k].quien)S.d.deg[k].quien=S.perfil.nombre}
     if(t.dataset.p&&/^res\.[^.]+\.ok$/.test(t.dataset.p)){const k=t.dataset.p.split('.')[1];S.d.res[k]=S.d.res[k]||{};if(!S.d.res[k].hora)S.d.res[k].hora=ahora()}
     S.err='';if(t.dataset.p)setP(S.d,t.dataset.p,val);else S.d[t.dataset.f]=val;if(t.dataset.f==='area'&&S.view==='po'){S.d.maquina='';S.d.molde='';S.d.puntos={}}guardarBorrador();
     if(t.dataset.r!==undefined||t.type==='radio')rerender();return}
-  if(t.tagName==='SELECT'&&t.dataset.f&&t.dataset.r!==undefined){S.d[t.dataset.f]=t.value;if(t.dataset.f==='linea'){S.d.molde='';comprobarPreop()}if(t.dataset.f==='maquina')S.d.molde='';guardarBorrador();rerender();return}
+  if(t.tagName==='SELECT'&&t.dataset.f&&t.dataset.r!==undefined){S.d[t.dataset.f]=t.value;if(t.dataset.f==='linea')S.d.molde='';if(t.dataset.f==='maquina')S.d.molde='';guardarBorrador();rerender();return}
   if(t.type==='number'&&t.dataset.p&&t.dataset.r!==undefined){setP(S.d,t.dataset.p,t.value);guardarBorrador();rerender();return}
   if(t.dataset.act==='foto'){
     const files=[...t.files].slice(0,C.maxFotos-S.fotos.length);if(!files.length)return;
@@ -671,15 +679,17 @@ app.addEventListener('click',async e=>{
   if(a==='baMas'||a==='baMenos'){const k=b.dataset.k,c=b.dataset.c;d.def[k]=d.def[k]||{a:0,r:0};const cu=baCuenta(d);
     if(a==='baMas'){if(cu.v<=0)return toast(`Ya has contado las ${C.banadoPiezas} piezas`);d.def[k][c]=(+d.def[k][c]||0)+1}else d.def[k][c]=Math.max(0,(+d.def[k][c]||0)-1);
     limpiarError();guardarBorrador();return rerender()}
-  if(a==='baLinea'){d.linea=b.dataset.l;guardarBorrador();rerender();return comprobarPreop()}
+  if(a==='baLinea'){d.linea=b.dataset.l;guardarBorrador();return rerender()}
   if(a==='preopBA'){guardarBorrador();const pre={area:'Bañado',maquina:d.linea,paraBA:true};S.view='po';borrarBorrador('po');S.d=Object.assign(nuevoBorrador('po'),pre);S.fotos=[];S.err='';render();window.scrollTo(0,0);return}
   if(a==='pqsOpen'){d.open=d.open===b.dataset.k?null:b.dataset.k;return rerender()}
   if(a==='pqsVal'){d.botes[d.i].r[b.dataset.k]=+b.dataset.v;d.open=null;limpiarError();guardarBorrador();return rerender()}
   if(a==='pqsIr'){d.paso='bote';d.i=+b.dataset.i;d.open=null;return go('pqs')}
-  if(a==='pqsPrev'){if(d.i===0){d.paso='cab';go('pqs');return comprobarPreop()}d.i--;d.open=null;return go('pqs')}
+  if(a==='pqsPrev'){if(d.i===0){d.paso='cab';return go('pqs')}d.i--;d.open=null;return go('pqs')}
   if(a==='pqsNext'){const f=validar();if(f.length)return mostrarFalta(f);if(d.i<d.botes.length-1){d.i++;d.open=null}else d.paso='res';guardarBorrador();return go('pqs')}
   if(a==='incDesdePQS'){const x=S.ok.incidencia;await abrirNuevo('inc',{conprod:'si',codigo:x.codigo,lote:x.lote,area:'Calidad',descripcion:`Control calidad envasado ${S.ok.numero} en ${corto(x.linea)}: ${x.pr}% de botes en rojo en el lote; ${x.pa}% en ámbar en el turno.`});return}
   // Muestroteca
+  if(a==='abrirMTm'){const r=((S.menu||{}).mtRows||[]).find(x=>x.id===b.dataset.id);if(r)abrirMT(r);return}
+  if(a==='abrirTMm'){const m=((S.menu||{}).tmRows||[]).find(x=>x.id===b.dataset.id);if(!m)return;S.tm=m;S.tmList=S.menu.tmRows;S.d={res:{},congelador:false};S.err='';return go('tm')}
   if(a==='abrirMT'){const r=(S.mtList||[]).find(x=>x.id===b.dataset.id);if(r)abrirMT(r);return}
   if(a==='mtGuardar')return guardarMT(false);
   if(a==='mtCerrar')return guardarMT(true);
@@ -699,8 +709,8 @@ app.addEventListener('click',async e=>{
   if(a==='guardarClave'){const p1=$('#p1').value,p2=$('#p2').value;if(p1.length<8){S.err='Mínimo 8 caracteres.';return render()}if(p1!==p2){S.err='Las dos contraseñas no coinciden.';return render()}
     busy(true);const {error}=await sb.auth.updateUser({password:p1});if(error){busy(false);S.err=/different|same/i.test(error.message)?'Tiene que ser distinta de la anterior.':'No se ha podido cambiar: '+error.message;return render()}
     await sb.from('perfiles').update({clave_ok:true}).eq('id',S.user.id);S.perfil.clave_ok=true;busy(false);toast('Contraseña cambiada');if(!S.jornada)return go('jornada');go('menu');return cargarMenu()}
-  if(a==='mis'){S.mis=null;go('mis');const desde=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
-    const R=await Promise.all(Object.entries(TIPOS).map(([k,[tb]])=>sb.from(tb).select('*').eq('usuario',S.user.id).gte('fecha',desde).order('creado',{ascending:false}).limit(100).then(r=>(r.data||[]).map(x=>({...x,t:k})))));
+  if(a==='mis'){S.mis=null;go('mis');const desde=new Date(Date.now()-7*864e5).toISOString().slice(0,10);
+    const R=await Promise.all(Object.entries(TIPOS).map(([k,[tb]])=>sb.from(tb).select('*').gte('fecha',desde).order('creado',{ascending:false}).limit(200).then(r=>(r.data||[]).map(x=>({...x,t:k})))));
     S.mis=R.flat().sort((x,y)=>String(y.creado).localeCompare(String(x.creado)));if(S.view==='mis')render();return}
   if(a==='verReg'){S.reg=S.mis.find(r=>r.id===b.dataset.id);return go('reg')}
 });
