@@ -220,7 +220,7 @@ function imprimirLib(){const m=lotesPQS(),L=m[S.inf.lote];if(!L)return;const r0=
   w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(R.codigo)} ${esc(r0.lote)}</title><style>
   body{font:11px/1.4 Arial,sans-serif;color:#3B2625;margin:14mm 12mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #3B2625;padding:5px 7px;text-align:left;vertical-align:top}
   .h td{text-align:center;vertical-align:middle}.h img{width:100px;filter:brightness(0)}.h .t{font:700 16px Georgia,serif}.h .m{text-align:left;font-size:10px;width:140px}
-  .d{margin-top:10px}.d th{background:#FBF6F2}.d td:not(:first-child),.d th:not(:first-child){text-align:center;width:14%}.sec{background:#3B2625!important;color:#fff;text-align:left!important}.tot td{font-weight:700;background:#FBF6F2}
+  .d{margin-top:10px}.d th{background:#F3F4F6}.d td:not(:first-child),.d th:not(:first-child){text-align:center;width:14%}.sec{background:#3B2625!important;color:#fff;text-align:left!important}.tot td{font-weight:700;background:#F3F4F6}
   .st{font:700 15px Georgia,serif;color:${e.ok?'#2f7a4a':'#b3261e'}}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}@page{size:A4;margin:0}</style></head><body>
   <table class="h"><tr><td style="width:140px"><img src="${base}img/logo.png" alt="Froozz"></td><td class="t">${esc(R.titulo)}<br><span style="font:11px Arial">${esc(C.empresa)}</span></td><td class="m">Code: ${esc(R.codigo)}<br>Rev: ${esc(R.rev)}<br>Date: ${esc(R.fecha)}<br>Page 1 of 1</td></tr></table>
   <table class="d"><tr><th colspan="7" class="sec">PRODUCT INFORMATION</th></tr><tr><th>Product</th><th>Format</th><th>Batch</th><th>Produced TUs</th><th>Produced CUs</th><th>Prepared by</th><th>Status</th></tr>
@@ -299,7 +299,7 @@ function imprimir(t,r){
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(r.numero)}</title><style>
   body{font:12px/1.45 Arial,sans-serif;color:#3B2625;margin:18mm 14mm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #3B2625;padding:6px 8px;vertical-align:top;text-align:left}
   .h td{text-align:center;vertical-align:middle}.h img{width:110px;filter:brightness(0)}.h .t{font:700 16px Georgia,serif}.h .m{text-align:left;font-size:11px;width:150px}
-  .d th{width:30%;background:#FBF6F2;font-weight:700}.d td{white-space:pre-wrap}.f{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.f img{width:31%;border:1px solid #3B2625}
+  .d th{width:30%;background:#F3F4F6;font-weight:700}.d td{white-space:pre-wrap}.f{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.f img{width:31%;border:1px solid #3B2625}
   h3{font:700 14px Georgia,serif;margin:16px 0 6px}@page{size:A4;margin:0}</style></head><body>
   <table class="h"><tr><td style="width:150px"><img src="${base}img/logo.png" alt="Froozz"></td><td class="t">${esc(R.titulo.toUpperCase())}<br><span style="font:12px Arial">${esc(C.empresa)}</span></td>
   <td class="m">Código: ${esc(R.codigo)}<br>Revisión: ${esc(R.rev)}<br>Fecha rev: ${esc(R.fecha)}<br>Página 1 de 1</td></tr></table>
